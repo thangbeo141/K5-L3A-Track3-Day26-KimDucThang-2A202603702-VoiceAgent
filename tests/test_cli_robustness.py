@@ -6,7 +6,8 @@ import os
 import subprocess
 import sys
 
-from voice_agent.cli import count_todos
+from voice_agent.cli import count_todos, main
+from voice_agent.transcript import TranscriptLogger
 
 from .conftest import ROOT
 
@@ -40,3 +41,22 @@ def test_cli_output_survives_non_utf8_console(tmp_path):
     )
     assert b"UnicodeEncodeError" not in proc.stderr, proc.stderr.decode("utf-8", "replace")
     assert proc.returncode == 0
+
+
+def test_latency_uses_measured_events_and_expands_glob(tmp_path, capsys):
+    transcript = TranscriptLogger("first", log_dir=tmp_path)
+    transcript.write("assistant", "Chào bạn", greeting=True)
+    for seconds in range(1, 11):
+        transcript.write_latency(seconds)
+    old = TranscriptLogger("old", log_dir=tmp_path)
+    old.write("user", "Có câu hỏi")
+
+    assert main(["latency", str(tmp_path / "transcript-*.jsonl"), str(transcript.path)]) == 0
+    assert "10 lượt | TB 5.500 s | p90 9.000 s" in capsys.readouterr().out
+
+
+def test_latency_reports_legacy_transcript_without_measurements(tmp_path, capsys):
+    transcript = TranscriptLogger("old", log_dir=tmp_path)
+    transcript.write("user", "Có câu hỏi")
+    assert main(["latency", str(transcript.path)]) == 1
+    assert "chưa có số đo" in capsys.readouterr().out

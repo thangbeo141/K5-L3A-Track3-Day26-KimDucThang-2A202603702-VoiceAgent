@@ -6,6 +6,8 @@ Fail ở đây thường do (1) đổi provider mà chưa cập nhật services.
 
 from __future__ import annotations
 
+from unittest.mock import AsyncMock
+
 import pytest
 
 from voice_agent.config import load_config
@@ -91,3 +93,31 @@ def test_system_prompt_enforces_voice_and_grounding(base_env):
     assert "Mai" in prompt
     assert SEARCH_KNOWLEDGE in prompt
     assert "markdown" in prompt
+
+
+async def test_faq_selection_speaks_only_a_validated_answer(base_env, monkeypatch):
+    from voice_agent.faq_reply import FAQReplyProcessor
+    from voice_agent.knowledge import Entry, KnowledgeBase
+    from voice_agent.prompts import NOT_FOUND_REPLY
+
+    cfg = load_config(base_env)
+    kb = KnowledgeBase([Entry("Set rỗng", "Gọi set không đối số.")])
+    llm = AsyncMock()
+    llm.run_inference.side_effect = ["1", "Câu trả lời ngoài nội dung FAQ"]
+    processor = FAQReplyProcessor(llm, kb, cfg)
+
+    assert await processor._reply("Xe buýt đi đâu?") == NOT_FOUND_REPLY["vi"]
+    llm.run_inference.assert_not_awaited()
+    assert await processor._reply("Set rỗng") == "Gọi set không đối số."
+    llm.run_inference.assert_not_awaited()
+    monkeypatch.setattr(
+        "voice_agent.faq_reply.search_knowledge",
+        lambda *_args: {
+            "results": [
+                {"score": 0.28, "question": "Set rỗng", "answer": "Gọi set không đối số."},
+                {"score": 0.25, "question": "Dict rỗng", "answer": "Dùng cặp ngoặc nhọn."},
+            ]
+        },
+    )
+    assert await processor._reply("Set rỗng") == "Gọi set không đối số."
+    assert await processor._reply("Set rỗng") == NOT_FOUND_REPLY["vi"]

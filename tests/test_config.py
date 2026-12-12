@@ -74,3 +74,21 @@ def test_summary_never_leaks_api_key(base_env):
     rendered = repr(cfg) + str(cfg.summary())
     assert base_env["OPENAI_API_KEY"] not in rendered
     assert mask_secret("sk-replace_me") == "<chưa đặt>"
+
+
+def test_local_audio_needs_only_openrouter_key(base_env):
+    cfg = load_config(
+        {
+            **base_env,
+            "OPENAI_API_KEY": "",
+            "OPENROUTER_API_KEY": "test-key",
+            "LLM_PROVIDER": "openrouter",
+            "LLM_MODEL": "test/model",
+            "STT_PROVIDER": "whisper",
+            "TTS_PROVIDER": "piper",
+        }
+    )
+    cfg.validate()
+    assert cfg.key_providers() == ["openrouter"]
+    assert cfg.tts_voice == "vi_VN-vivos-x_low"
+    assert "OPENAI_API_KEY" not in cfg.summary()

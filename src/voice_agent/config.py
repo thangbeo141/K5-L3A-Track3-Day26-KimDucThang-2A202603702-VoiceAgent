@@ -12,13 +12,14 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-LLM_PROVIDERS = ("openai", "anthropic")
-STT_PROVIDERS = ("openai", "deepgram")
-TTS_PROVIDERS = ("openai", "cartesia")
+LLM_PROVIDERS = ("openai", "anthropic", "openrouter")
+STT_PROVIDERS = ("openai", "deepgram", "whisper")
+TTS_PROVIDERS = ("openai", "cartesia", "piper")
 
 # Provider -> biến môi trường chứa API key.
 API_KEY_ENV = {
     "openai": "OPENAI_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
     "anthropic": "ANTHROPIC_API_KEY",
     "deepgram": "DEEPGRAM_API_KEY",
     "cartesia": "CARTESIA_API_KEY",
@@ -29,8 +30,10 @@ DEFAULT_MODELS = {
     ("llm", "anthropic"): "",  # để Pipecat chọn mặc định
     ("stt", "openai"): "gpt-4o-transcribe",
     ("stt", "deepgram"): "nova-3",
+    ("stt", "whisper"): "small",
     ("tts", "openai"): "gpt-realtime-2.1-mini",
     ("tts", "cartesia"): "",  # để Pipecat chọn mặc định
+    ("tts", "piper"): "piper",
 }
 
 PLACEHOLDER_KEYS = {"", "sk-replace_me", "replace_me"}
@@ -56,9 +59,11 @@ class AgentConfig:
     llm_base_url: str = ""
     llm_temperature: float = 0.3
     llm_max_tokens: int = 300
+    llm_select_faq: bool = False
 
     stt_provider: str = "openai"
     stt_model: str = ""
+    stt_prompt: str = ""
 
     tts_provider: str = "openai"
     tts_model: str = ""
@@ -105,6 +110,10 @@ class AgentConfig:
             errors.append(f"KNOWLEDGE_PATH không tồn tại: {self.knowledge_path}")
         if self.tts_provider == "cartesia" and not _looks_like_uuid(self.tts_voice):
             errors.append("TTS_VOICE với cartesia phải là voice id dạng UUID")
+        if self.tts_provider == "piper" and not self.tts_voice:
+            errors.append("TTS_VOICE với piper phải là tên model giọng đọc")
+        if self.llm_provider == "openrouter" and not self.llm_model:
+            errors.append("LLM_MODEL với openrouter phải là ID model hỗ trợ gọi tool")
 
         for provider in sorted(self.required_providers()):
             env_name = API_KEY_ENV.get(provider)
@@ -128,10 +137,12 @@ class AgentConfig:
             "vad": f"stop_secs={self.vad_stop_secs}, confidence={self.vad_confidence}",
             "interruptions": str(self.allow_interruptions),
             **{
-                API_KEY_ENV[p]: mask_secret(self.api_key(p))
-                for p in sorted(self.required_providers())
+                API_KEY_ENV[p]: mask_secret(self.api_key(p)) for p in self.key_providers()
             },
         }
+
+    def key_providers(self) -> list[str]:
+        return sorted(self.required_providers() & API_KEY_ENV.keys())
 
 
 # ---------------------------------------------------------------------- loading
@@ -150,6 +161,7 @@ def load_config(env: Mapping[str, str] | None = None) -> AgentConfig:
     knowledge = Path(get("KNOWLEDGE_PATH", "knowledge/faq.md"))
     if not knowledge.is_absolute():
         knowledge = PROJECT_ROOT / knowledge
+    tts_provider = get("TTS_PROVIDER", "openai").lower() or "openai"
 
     cfg = AgentConfig(
         agent_name=get("AGENT_NAME", "Trợ lý Day 26"),
@@ -164,11 +176,13 @@ def load_config(env: Mapping[str, str] | None = None) -> AgentConfig:
         llm_base_url=get("LLM_BASE_URL"),
         llm_temperature=_parse(errors, "LLM_TEMPERATURE", get("LLM_TEMPERATURE", "0.3"), float),
         llm_max_tokens=_parse(errors, "LLM_MAX_TOKENS", get("LLM_MAX_TOKENS", "300"), int),
+        llm_select_faq=_parse_bool(errors, "LLM_SELECT_FAQ", get("LLM_SELECT_FAQ", "false")),
         stt_provider=get("STT_PROVIDER", "openai").lower() or "openai",
         stt_model=get("STT_MODEL"),
-        tts_provider=get("TTS_PROVIDER", "openai").lower() or "openai",
+        stt_prompt=get("STT_PROMPT"),
+        tts_provider=tts_provider,
         tts_model=get("TTS_MODEL"),
-        tts_voice=get("TTS_VOICE", "marin"),
+        tts_voice=get("TTS_VOICE", "vi_VN-vivos-x_low" if tts_provider == "piper" else "marin"),
         tts_speed=_parse(errors, "TTS_SPEED", get("TTS_SPEED", "1.0"), float),
         tts_instructions=get("TTS_INSTRUCTIONS"),
         vad_stop_secs=_parse(errors, "VAD_STOP_SECS", get("VAD_STOP_SECS", "0.2"), float),

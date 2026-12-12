@@ -14,6 +14,10 @@ Tài liệu: [Checkpoints](CHECKPOINTS.md) · [Hướng dẫn nộp](SUBMISSION.
 
 ## Mục tiêu
 
+**Trợ lý Dữ liệu Python** giúp người mới học hỏi đáp về list, tuple, dict và set
+trong Python 3.12. Xem [FAQ](knowledge/faq.md), [kiến trúc](ARCHITECTURE.md) và
+[kết quả đánh giá](docs/EVALUATION.md).
+
 Xây dựng một **voice agent hỏi đáp bằng tiếng Việt** chạy thời gian thực trên trình duyệt:
 
 - nghe người dùng nói (STT), hiểu câu hỏi, trả lời bằng giọng nói (TTS);
@@ -96,7 +100,7 @@ cd K5-L3-Track3-Day26-Voice-Agent
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -e ".[dev]"
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
 Nếu PowerShell chặn `Activate.ps1`, chạy `Set-ExecutionPolicy -Scope Process RemoteSigned` rồi kích hoạt lại.
@@ -117,7 +121,9 @@ voice-agent run
 ```
 
 Mở <http://localhost:7860/client>, bấm **Connect**, cho phép micro và nói thử:
-*"Voice agent là gì?"*, *"Làm sao để giảm độ trễ?"*, *"Giá vàng hôm nay bao nhiêu?"*.
+*"Append nguyên một list con và extend khác nhau chỗ nào vậy?"*,
+*"Tra dict bằng get mà key không tồn tại thì nhận được gì?"*,
+*"Xe buýt tuyến 08 về bến lúc mấy giờ?"*.
 
 Transcript mỗi phiên được ghi tại `logs/transcript-<session>.jsonl`. Log terminal in
 `TTFB` của STT/LLM/TTS — dùng để điền bảng latency.
@@ -125,9 +131,43 @@ Transcript mỗi phiên được ghi tại `logs/transcript-<session>.jsonl`. Lo
 Lệnh offline hữu ích (không cần mic, không gọi API):
 
 ```bash
-voice-agent ask "độ trễ là gì"     # xem tool search_knowledge trả gì
+voice-agent ask "index am mot trong list tro vao dau nhi?"  # xem kết quả tìm kiếm FAQ
 voice-agent eval                   # retrieval accuracy trên eval/questions.json
+voice-agent latency "logs/transcript-*.jsonl"  # độ trễ trung bình và p90 sau khi gọi thoại
 ```
+
+### Chạy bằng GPU với các model cục bộ
+
+Trên máy lab đã tải model Qwen3-1.7B Q4_K_M và llama.cpp Vulkan vào `.venv`. Mở PowerShell
+ở thư mục repo và chạy lệnh sau.
+
+```powershell
+.\.venv\llama-vulkan\llama-server.exe -m .venv/llama/Qwen_Qwen3-1.7B-Q4_K_M.gguf --alias qwen3-1.7b --host 127.0.0.1 --port 8172 --api-key local-development -ngl 99 -c 4096 -np 1 --jinja --reasoning off
+```
+
+Trong cửa sổ PowerShell thứ hai, cài thêm `python -m pip install -e ".[dev,local]"` nếu môi
+trường chưa có Whisper và Piper. Đặt các giá trị sau trong `.env` để dùng cấu hình cục bộ.
+
+```dotenv
+LLM_PROVIDER=openai
+LLM_BASE_URL=http://127.0.0.1:8172/v1
+LLM_MODEL=qwen3-1.7b
+LLM_SELECT_FAQ=true
+OPENAI_API_KEY=local-development
+STT_PROVIDER=whisper
+STT_MODEL=small
+TTS_PROVIDER=piper
+TTS_MODEL=
+TTS_VOICE=vi_VN-vais1000-medium
+```
+
+`local-development` là chuỗi xác thực của llama.cpp chạy trên máy. Whisper và Piper chạy
+trên CPU. Trên máy lab, đặt `$env:HF_HOME = Join-Path (Get-Location) '.venv\hf-cache'` để
+dùng lại cache Whisper đã tải. Sau đó chạy `voice-agent check --online` và `voice-agent run`.
+
+Bản cài cho máy khác lấy từ [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) và
+[Qwen3-1.7B GGUF](https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF). Lần chạy đầu có
+thể cần tải model Whisper và Piper.
 
 ## 3. Tuỳ chỉnh bằng `.env`
 

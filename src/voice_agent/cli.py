@@ -1,17 +1,22 @@
-"""CLI: voice-agent {check, ask, eval, run, submission-check}."""
+"""CLI: voice-agent {check, ask, eval, run, latency, submission-check}."""
 
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import re
 import subprocess
 import sys
+from glob import glob
+from pathlib import Path
+from statistics import fmean
 
 from .config import PROJECT_ROOT, ConfigError, load_config
 from .evaluation import accuracy, load_cases, run_eval
 from .knowledge import KnowledgeBase
 from .tools import search_knowledge
+from .transcript import read_transcript
 
 EVAL_PATH = PROJECT_ROOT / "eval" / "questions.json"
 
@@ -42,7 +47,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     print(f"\n✓ Cấu hình hợp lệ. Knowledge base: {len(kb)} mục.")
     if args.online:
         failed = 0
-        for provider in sorted(cfg.required_providers()):
+        for provider in cfg.key_providers():
             ok, detail = ping_provider(cfg, provider)
             failed += not ok
             print(f"{'✓' if ok else '✗'} {provider}: {detail}")
@@ -70,6 +75,10 @@ def ping_provider(cfg, provider: str) -> tuple[bool, str]:
         "anthropic": (
             "https://api.anthropic.com/v1/models",
             {"x-api-key": key, "anthropic-version": "2023-06-01"},
+        ),
+        "openrouter": (
+            "https://openrouter.ai/api/v1/key",
+            {"Authorization": f"Bearer {key}"},
         ),
         "deepgram": ("https://api.deepgram.com/v1/projects", {"Authorization": f"Token {key}"}),
         "cartesia": (
@@ -127,6 +136,37 @@ def cmd_run(args: argparse.Namespace) -> int:
     cmd = [sys.executable, "-m", "voice_agent.bot", "--host", args.host, "--port", str(args.port)]
     print(f"→ Mở trình duyệt: http://localhost:{args.port}/client  (Ctrl+C để dừng)")
     return subprocess.call(cmd, env=os.environ.copy())
+
+
+def cmd_latency(args: argparse.Namespace) -> int:
+    paths: set[Path] = set()
+    for pattern in args.paths:
+        matches = glob(pattern)
+        if not matches:
+            print(f"Không tìm thấy transcript: {pattern}")
+            return 1
+        paths.update(Path(path).resolve() for path in matches)
+
+    samples: list[float] = []
+    for path in sorted(paths):
+        try:
+            for row in read_transcript(path):
+                if row.get("event") == "response_latency":
+                    seconds = float(row["seconds"])
+                    if not math.isfinite(seconds) or seconds < 0:
+                        raise ValueError("Số đo phải hữu hạn và không âm")
+                    samples.append(seconds)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            print(f"Không đọc được số đo trong {path}: {exc}")
+            return 1
+    if not samples:
+        print("Transcript chưa có số đo độ trễ.")
+        return 1
+
+    samples.sort()
+    p90 = samples[math.ceil(0.9 * len(samples)) - 1]
+    print(f"Latency: {len(samples)} lượt | TB {fmean(samples):.3f} s | p90 {p90:.3f} s")
+    return 0
 
 
 def has_video_link(text: str) -> bool:
@@ -218,6 +258,10 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--host", default="localhost")
     run.add_argument("--port", type=int, default=7860)
     run.set_defaults(func=cmd_run)
+
+    latency = sub.add_parser("latency", help="Tổng hợp độ trễ từ các transcript JSONL")
+    latency.add_argument("paths", nargs="+", help="Đường dẫn hoặc mẫu glob")
+    latency.set_defaults(func=cmd_latency)
 
     sub.add_parser("submission-check", help="Checklist trước khi nộp bài").set_defaults(
         func=cmd_submission_check

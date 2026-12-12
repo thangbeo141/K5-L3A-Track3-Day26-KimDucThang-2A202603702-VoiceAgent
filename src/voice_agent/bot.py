@@ -16,6 +16,7 @@ import uuid
 from loguru import logger
 from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
 from pipecat.frames.frames import LLMRunFrame, TTSSpeakFrame
+from pipecat.observers.user_bot_latency_observer import UserBotLatencyObserver
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.aggregators.llm_context import LLMContext
@@ -30,6 +31,7 @@ from pipecat.turns.user_mute.always_user_mute_strategy import AlwaysUserMuteStra
 from pipecat.workers.runner import WorkerRunner
 
 from .config import AgentConfig, load_config
+from .faq_reply import FAQReplyProcessor
 from .knowledge import KnowledgeBase
 from .prompts import build_system_prompt
 from .services import build_llm, build_stt, build_tts, build_vad
@@ -40,6 +42,7 @@ from .transcript import TranscriptLogger
 async def run_bot(transport: BaseTransport, runner_args: RunnerArguments, cfg: AgentConfig):
     session_id = uuid.uuid4().hex[:8]
     transcript = TranscriptLogger(session_id)
+    latency = UserBotLatencyObserver()
     kb = KnowledgeBase.from_file(cfg.knowledge_path)
     logger.info("Session {} | KB {} mục | {}", session_id, len(kb), cfg.summary())
 
@@ -57,12 +60,14 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments, cfg: A
             user_mute_strategies=[] if cfg.allow_interruptions else [AlwaysUserMuteStrategy()],
         ),
     )
+    faq_processors = [FAQReplyProcessor(llm, kb, cfg)] if cfg.llm_select_faq else []
 
     pipeline = Pipeline(
         [
             transport.input(),
             stt,
             user_aggregator,
+            *faq_processors,
             llm,
             tts,
             transport.output(),
@@ -74,9 +79,14 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments, cfg: A
         pipeline,
         # enable_metrics: log TTFB/processing time của STT, LLM, TTS -> dùng cho bảng latency.
         params=PipelineParams(enable_metrics=True, enable_usage_metrics=True),
+        observers=[latency],
     )
     runner = WorkerRunner(handle_sigint=runner_args.handle_sigint)
     await runner.add_workers(worker)
+
+    @latency.event_handler("on_latency_measured")
+    async def on_latency_measured(observer, seconds):
+        transcript.write_latency(seconds)
 
     @user_aggregator.event_handler("on_user_turn_stopped")
     async def on_user_turn_stopped(aggregator, strategy, message):
@@ -127,5 +137,8 @@ if __name__ == "__main__":
     shell_env = dict(os.environ)
     from pipecat.runner.run import main
 
+    from .cli import _use_utf8_output
+
     os.environ.update(shell_env)
+    _use_utf8_output()
     main()

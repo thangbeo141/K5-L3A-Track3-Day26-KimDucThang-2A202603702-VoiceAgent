@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .config import AgentConfig
+from .config import PROJECT_ROOT, AgentConfig
 
 
 def _language(code: str):
@@ -30,7 +30,7 @@ def build_stt(cfg: AgentConfig):
         return OpenAISTTService(
             api_key=cfg.api_key("openai"),
             settings=OpenAISTTService.Settings(
-                **_drop_empty(model=model, language=_language(cfg.language))
+                **_drop_empty(model=model, language=_language(cfg.language), prompt=cfg.stt_prompt)
             ),
         )
     if cfg.stt_provider == "deepgram":
@@ -40,6 +40,16 @@ def build_stt(cfg: AgentConfig):
             api_key=cfg.api_key("deepgram"),
             settings=DeepgramSTTService.Settings(
                 **_drop_empty(model=model, language=_language(cfg.language))
+            ),
+        )
+    if cfg.stt_provider == "whisper":
+        from pipecat.services.whisper.stt import WhisperSTTService
+
+        return WhisperSTTService(
+            device="cpu",
+            compute_type="int8",
+            settings=WhisperSTTService.Settings(
+                model=model, language=_language(cfg.language), initial_prompt=cfg.stt_prompt or None
             ),
         )
     raise ValueError(f"STT provider không hỗ trợ: {cfg.stt_provider}")
@@ -65,6 +75,13 @@ def build_llm(cfg: AgentConfig, system_instruction: str):
         return AnthropicLLMService(
             api_key=cfg.api_key("anthropic"),
             settings=AnthropicLLMService.Settings(**common),
+        )
+    if cfg.llm_provider == "openrouter":
+        from pipecat.services.openrouter.llm import OpenRouterLLMService
+
+        return OpenRouterLLMService(
+            api_key=cfg.api_key("openrouter"),
+            settings=OpenRouterLLMService.Settings(**common),
         )
     raise ValueError(f"LLM provider không hỗ trợ: {cfg.llm_provider}")
 
@@ -93,6 +110,17 @@ def build_tts(cfg: AgentConfig):
             api_key=cfg.api_key("cartesia"),
             settings=CartesiaTTSService.Settings(
                 **_drop_empty(model=model, voice=cfg.tts_voice, language=_language(cfg.language))
+            ),
+        )
+    if cfg.tts_provider == "piper":
+        from pipecat.services.piper.tts import PiperTTSService
+
+        return PiperTTSService(
+            download_dir=PROJECT_ROOT / "logs" / "models" / "piper",
+            settings=PiperTTSService.Settings(
+                voice=cfg.tts_voice,
+                language=_language(cfg.language),
+                length_scale=1 / cfg.tts_speed,
             ),
         )
     raise ValueError(f"TTS provider không hỗ trợ: {cfg.tts_provider}")
