@@ -64,6 +64,7 @@ và 19** trong [bộ đánh giá](eval/questions.json). Phát cùng các tệp �
 luồng mic của trình duyệt. Câu hỏi do Piper tổng hợp, phát liên tục theo từng câu. Dùng
 Windows, Python 3.12.10, Pipecat 1.18.0 và Qwen trên RTX 3050 Ti. WebRTC và API LLM kết nối
 qua loopback của máy lab. Mỗi biến thể thay đúng một tham số.
+Bảng tuning ghi kết quả của bản thử trước khi chỉnh ngưỡng chọn đáp án FAQ.
 
 Độ trễ đo từ cuối âm thanh đầu vào đến tiếng đầu của bot trong Web Audio. Một lượt bị cắt lời
 khi bot bắt đầu phát tiếng trước khi tệp câu hỏi phát xong. Một lượt đúng khi bot đọc
@@ -85,9 +86,9 @@ Các lượt từ chối nhầm chủ yếu xuất hiện sau khi STT nghe sai t
 
 | Tình huống | Hành vi | Bằng chứng hiện có |
 | --- | --- | --- |
-| Ngoài phạm vi | Lịch sự thông báo chưa có thông tin trong tài liệu. | 6/6 câu không có kết quả ở lớp retrieval. Chờ thử lời bot. |
+| Ngoài phạm vi | Lịch sự thông báo chưa có thông tin trong tài liệu. | 6/6 câu ngoài phạm vi được từ chối đúng trong lượt đánh giá ban đầu. |
 | STT nghe sai hoặc câu mơ hồ | Prompt yêu cầu hỏi lại ngắn gọn. | Chờ thử bằng giọng nói. |
-| Người dùng ngắt lời bot | `ALLOW_INTERRUPTIONS=true` cho phép người dùng mở lượt mới khi bot đang nói. | Chờ thử trên WebRTC. |
+| Người dùng ngắt lời bot | `ALLOW_INTERRUPTIONS=true` cho phép người dùng mở lượt mới khi bot đang nói. | Đã thử qua WebRTC. Transport báo ngừng phát khoảng 3 ms sau sự kiện ngắt lời trong phiên demo. |
 | API key lỗi, hết quota hoặc mất kết nối | `voice-agent check --online` kiểm tra key và phân biệt lỗi kết nối, 401/403 và 429. Khi dịch vụ lỗi lúc đang chạy, đọc terminal để chẩn đoán. | Kiểm thử cấu hình thực hiện offline. |
 | Người dùng im lặng | Bot chờ lượt mới. | Chờ thử trên WebRTC. |
 

@@ -10,11 +10,15 @@
 
 ## Video demo
 
-[Bản quay thử qua WebRTC](https://drive.google.com/file/d/1UP7xK5LIBcMpz-it_QAdvYYf76qGPRhZ/view?usp=drivesdk)
+[Video demo qua WebRTC](https://drive.google.com/file/d/1UP7xK5LIBcMpz-it_QAdvYYf76qGPRhZ/view?usp=drivesdk)
 
-Video dài khoảng 1 phút 54 giây, quay trình duyệt và thu hai luồng âm thanh. Bản quay
-cho thấy bot trả lời câu về chỉ số âm và từ chối câu hỏi ngoài tài liệu về xe buýt.
-Lượt ngắt lời đã xuất hiện trong transcript phiên thử khác. Bản video này thiếu cảnh đó.
+Video dài khoảng 1 phút 43 giây, ghép từ hai phiên SmallWebRTC trên trình duyệt với
+câu hỏi đọc bằng giọng tổng hợp. Video có đủ ba tình huống.
+
+1. Bot trả lời câu hỏi về chỉ số âm dựa trên FAQ.
+2. Bot từ chối câu hỏi về xe buýt, nằm ngoài tài liệu.
+3. Người dùng nói chen khi bot đang đọc câu trả lời. Bot dừng lượt đang phát và
+   trả lời câu hỏi được nhắc lại.
 
 ## Khai báo sử dụng AI
 
